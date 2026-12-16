@@ -1,3 +1,4 @@
+
 node_modules/
 dist/
 .env
@@ -9,3 +10,6 @@ yarn-debug.log*
 yarn-error.log*
 *.tsbuildinfo
 .DS_Store
+.env
+node_modules
+
