@@ -1,5 +1,4 @@
 {
-
   "name": "equipment-rental-server",
   "version": "1.0.0",
   "private": true,
@@ -14,19 +13,8 @@
   "engines": {
     "node": ">=20"
   },
-
-  "name": "server",
-  "version": "1.0.0",
-  "main": "index.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "description": "",
-
   "dependencies": {
+    "@types/node": "^26.6.12",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
@@ -39,17 +27,14 @@
     "stripe": "^23.3.0"
   },
   "devDependencies": {
-
     "@types/bcryptjs": "^2.4.6",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
-    "@types/node": "^26.6.12",
     "@types/node-cron": "^3.0.11",
     "@types/nodemailer": "^8.0.2",
+    "nodemon": "^3.1.14",
     "tsx": "^4.23.16",
-    "typescript": "^7.0.2",
-    "nodemon": "^3.1.14"
-
+    "typescript": "^7.0.2"
   }
 }
