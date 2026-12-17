@@ -1,6 +1,7 @@
 // server/src/middleware/auth.middleware.ts
 import type { Request, Response, NextFunction } from "express";
 import mongoose from "mongoose";
+import { connectDB } from "../config/db.js";
 import { verifyAccessToken, type AppRole } from "../utils/jwt.js";
 import type { AuthRequest, AuthenticatedUser } from "../types/auth.types.js";
 
@@ -32,6 +33,7 @@ export async function verifyToken(
     const decoded = verifyAccessToken(token);
     const userId = decoded.sub;
 
+    await connectDB();
     const users = getUsersCollection();
     const orConditions: Record<string, unknown>[] = [{ id: userId }];
 
@@ -67,23 +69,8 @@ export async function verifyToken(
     };
 
     return next();
-  } catch (err) {
-    const errorName = err instanceof Error ? err.name : "UnknownError";
-    const errorMessage = err instanceof Error ? err.message : String(err);
-
-    console.error("[TEMP AUTH DEBUG] verifyToken failed:", {
-      path: req.originalUrl,
-      hasBearer: Boolean(bearerToken),
-      hasCookieToken: Boolean(cookies?.access_token),
-      errorName,
-      errorMessage,
-    });
-
-    return res.status(401).json({
-      message: "Invalid or expired token",
-      // Remove debug fields once fixed:
-      debugError: `${errorName}: ${errorMessage}`,
-    });
+  } catch {
+    return res.status(401).json({ message: "Invalid or expired token" });
   }
 }
 
