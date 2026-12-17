@@ -16,13 +16,13 @@ export async function verifyToken(
   res: Response,
   next: NextFunction
 ): Promise<Response | void> {
-  try {
-    const authHeader = req.headers.authorization || "";
-    const bearerToken = authHeader.startsWith("Bearer ")
-      ? authHeader.slice(7).trim()
-      : null;
+  const authHeader = req.headers.authorization || "";
+  const bearerToken = authHeader.startsWith("Bearer ")
+    ? authHeader.slice(7).trim()
+    : null;
+  const cookies = (req as Request & { cookies?: Record<string, string> }).cookies;
 
-    const cookies = (req as Request & { cookies?: Record<string, string> }).cookies;
+  try {
     const token = bearerToken || cookies?.access_token;
 
     if (!token) {
@@ -67,8 +67,23 @@ export async function verifyToken(
     };
 
     return next();
-  } catch {
-    return res.status(401).json({ message: "Invalid or expired token" });
+  } catch (err) {
+    const errorName = err instanceof Error ? err.name : "UnknownError";
+    const errorMessage = err instanceof Error ? err.message : String(err);
+
+    console.error("[TEMP AUTH DEBUG] verifyToken failed:", {
+      path: req.originalUrl,
+      hasBearer: Boolean(bearerToken),
+      hasCookieToken: Boolean(cookies?.access_token),
+      errorName,
+      errorMessage,
+    });
+
+    return res.status(401).json({
+      message: "Invalid or expired token",
+      // Remove debug fields once fixed:
+      debugError: `${errorName}: ${errorMessage}`,
+    });
   }
 }
 
