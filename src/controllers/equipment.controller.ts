@@ -1,6 +1,7 @@
 // server/src/controllers/equipment.controller.ts
 import type { Response, NextFunction } from "express";
 import mongoose from "mongoose";
+import { connectDB } from "../config/db.js";
 import { Equipment, type RentalType } from "../models/Equipment.model.js";
 import type { AuthRequest } from "../types/auth.types.js";
 
@@ -36,6 +37,7 @@ export async function getFeaturedEquipment(
   next: NextFunction
 ): Promise<void> {
   try {
+    await connectDB();
     const items = await Equipment.find({ status: "approved" })
       .sort({ createdAt: -1 })
       .limit(6)
@@ -53,6 +55,7 @@ export async function getAllEquipment(
   next: NextFunction
 ): Promise<void> {
   try {
+    await connectDB();
     const query = req.query as Record<string, unknown>;
     const search = getQueryString(query.search);
     const category = getQueryString(query.category);
@@ -142,6 +145,7 @@ export async function getEquipmentById(
   next: NextFunction
 ): Promise<Response | void> {
   try {
+    await connectDB();
     const id = getSingleParamId(req.params.id);
     if (!id || !mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({ message: "Invalid equipment ID" });
@@ -175,6 +179,8 @@ export async function createEquipment(
     if (!req.user) {
       return res.status(401).json({ message: "Unauthorized" });
     }
+
+    await connectDB();
 
     const {
       name,
@@ -238,6 +244,7 @@ export async function updateEquipment(
   next: NextFunction
 ): Promise<Response | void> {
   try {
+    await connectDB();
     const id = getSingleParamId(req.params.id);
     if (!id || !mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({ message: "Invalid equipment ID" });
@@ -296,6 +303,7 @@ export async function deleteEquipment(
   next: NextFunction
 ): Promise<Response | void> {
   try {
+    await connectDB();
     const id = getSingleParamId(req.params.id);
     if (!id || !mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({ message: "Invalid equipment ID" });
