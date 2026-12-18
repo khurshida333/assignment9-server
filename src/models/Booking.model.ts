@@ -19,6 +19,8 @@ export interface IBooking extends Document {
   deliveryAddress: string;
   notes?: string;
   totalAmount: number;
+  platformFee: number;
+  ownerPayout: number;
   paymentStatus: PaymentStatus;
   bookingStatus: BookingStatus;
   stripeSessionId?: string;
@@ -48,6 +50,8 @@ const bookingSchema = new Schema<IBooking>(
     deliveryAddress: { type: String, required: true, trim: true },
     notes: { type: String, trim: true, default: "" },
     totalAmount: { type: Number, required: true, min: 0 },
+    platformFee: { type: Number, default: 0 },
+    ownerPayout: { type: Number, default: 0 },
     paymentStatus: {
       type: String,
       enum: ["unpaid", "paid", "refunded"],

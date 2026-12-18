@@ -1,4 +1,5 @@
 // server/src/controllers/booking.controller.ts
+// server/src/controllers/booking.controller.ts
 import type { Response, NextFunction } from "express";
 import mongoose from "mongoose";
 import Stripe from "stripe";
@@ -7,6 +8,8 @@ import { Equipment, type RentalType } from "../models/Equipment.model.js";
 import { Booking } from "../models/Booking.model.js";
 import { Payment } from "../models/Payment.model.js";
 import type { AuthRequest } from "../types/auth.types.js";
+
+const PLATFORM_FEE_RATE = 0.1; // 10% admin commission, 90% owner payout
 
 let stripeClient: Stripe | null = null;
 
@@ -101,6 +104,8 @@ export async function createCheckoutSession(
 
     const units = calculateRentalUnits(start, end, equipment.rentalType);
     const totalAmount = Number((equipment.rentalPrice * units * qty).toFixed(2));
+    const platformFee = Number((totalAmount * PLATFORM_FEE_RATE).toFixed(2));
+    const ownerPayout = Number((totalAmount - platformFee).toFixed(2));
     const unitAmountCents = Math.max(50, Math.round(totalAmount * 100));
 
     const renterId = req.user.authId || req.user.id;
@@ -121,6 +126,8 @@ export async function createCheckoutSession(
       deliveryAddress: deliveryAddress.trim(),
       notes: String(notes || "").trim(),
       totalAmount,
+      platformFee,
+      ownerPayout,
       paymentStatus: "unpaid",
       bookingStatus: "pending",
     });
@@ -198,6 +205,18 @@ export async function confirmCheckoutSession(
 
     const existingPayment = await Payment.findOne({ stripeSessionId: checkoutSession.id });
     if (!existingPayment) {
+      const paidAmount = Number(
+        ((checkoutSession.amount_total ?? booking.totalAmount * 100) / 100).toFixed(2)
+      );
+      const platformFee =
+        typeof booking.platformFee === "number" && booking.platformFee > 0
+          ? booking.platformFee
+          : Number((paidAmount * PLATFORM_FEE_RATE).toFixed(2));
+      const ownerPayout =
+        typeof booking.ownerPayout === "number" && booking.ownerPayout > 0
+          ? booking.ownerPayout
+          : Number((paidAmount - platformFee).toFixed(2));
+
       await Payment.create({
         bookingId: booking._id,
         renterId: booking.renterId,
@@ -207,7 +226,9 @@ export async function confirmCheckoutSession(
           typeof checkoutSession.payment_intent === "string"
             ? checkoutSession.payment_intent
             : checkoutSession.payment_intent?.id,
-        amount: ((checkoutSession.amount_total ?? booking.totalAmount * 100) / 100),
+        amount: paidAmount,
+        platformFee,
+        ownerPayout,
         currency: checkoutSession.currency || "usd",
         status: "paid",
         paidAt: new Date(),

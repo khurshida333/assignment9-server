@@ -6,6 +6,8 @@ import { Booking } from "../models/Booking.model.js";
 import { Payment } from "../models/Payment.model.js";
 import type { AuthRequest } from "../types/auth.types.js";
 
+const PLATFORM_FEE_RATE = 0.1; // 10% admin commission, 90% owner payout
+
 function getUsersCollection() {
   if (!mongoose.connection.db) {
     throw new Error("Database not connected");
@@ -23,13 +25,21 @@ function getSingleParam(raw: string | string[] | undefined): string | null {
 }
 
 function buildMonthlySeries(
-  bookings: Array<{ createdAt?: Date | string; totalAmount?: number; paymentStatus?: string }>
+  bookings: Array<{
+    createdAt?: Date | string;
+    totalAmount?: number;
+    ownerPayout?: number;
+    platformFee?: number;
+    paymentStatus?: string;
+  }>,
+  mode: "owner" | "admin" = "owner"
 ) {
   const monthNames = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun",
     "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
   ];
   const buckets = new Map<string, { month: string; bookings: number; revenue: number }>();
+  const ownerShareRate = 1 - PLATFORM_FEE_RATE;
 
   for (const b of bookings) {
     const d = b.createdAt ? new Date(b.createdAt) : new Date();
@@ -37,13 +47,24 @@ function buildMonthlySeries(
     const label = `${monthNames[d.getMonth()]} ${String(d.getFullYear()).slice(-2)}`;
     const current = buckets.get(key) ?? { month: label, bookings: 0, revenue: 0 };
     current.bookings += 1;
+
     if (b.paymentStatus === "paid") {
-      current.revenue += Number(b.totalAmount || 0);
+      const amount = Number(b.totalAmount || 0);
+      if (mode === "owner") {
+        const storedPayout = Number(b.ownerPayout || 0);
+        current.revenue += storedPayout > 0 ? storedPayout : amount * ownerShareRate;
+      } else {
+        const storedFee = Number(b.platformFee || 0);
+        current.revenue += storedFee > 0 ? storedFee : amount * PLATFORM_FEE_RATE;
+      }
     }
+
     buckets.set(key, current);
   }
 
-  return Array.from(buckets.values()).slice(-6);
+  return Array.from(buckets.values())
+    .slice(-6)
+    .map((entry) => ({ ...entry, revenue: Number(entry.revenue.toFixed(2)) }));
 }
 
 // --- Shared Profile ---
@@ -166,9 +187,13 @@ export async function getOwnerAnalytics(
     ]);
 
     const completedRentals = bookings.filter((b) => b.bookingStatus === "completed").length;
-    const totalEarnings = bookings
-      .filter((b) => b.paymentStatus === "paid")
-      .reduce((sum, b) => sum + Number(b.totalAmount || 0), 0);
+    const paidBookings = bookings.filter((b) => b.paymentStatus === "paid");
+    const grossEarnings = paidBookings.reduce((sum, b) => sum + Number(b.totalAmount || 0), 0);
+    const ownerShareRate = 1 - PLATFORM_FEE_RATE;
+    const totalEarnings = paidBookings.reduce((sum, b) => {
+      const storedPayout = Number(b.ownerPayout || 0);
+      return sum + (storedPayout > 0 ? storedPayout : Number(b.totalAmount || 0) * ownerShareRate);
+    }, 0);
 
     return res.status(200).json({
       data: {
@@ -176,8 +201,10 @@ export async function getOwnerAnalytics(
         approvedEquipment: equipmentList.filter((e) => e.status === "approved").length,
         completedRentals,
         totalBookings: bookings.length,
+        grossVolume: Number(grossEarnings.toFixed(2)),
+        platformFeeRate: PLATFORM_FEE_RATE,
         totalEarnings: Number(totalEarnings.toFixed(2)),
-        monthlySeries: buildMonthlySeries(bookings),
+        monthlySeries: buildMonthlySeries(bookings, "owner"),
       },
     });
   } catch (err) {
@@ -347,7 +374,11 @@ export async function getAdminAnalytics(
     ]);
 
     const completedRentals = bookings.filter((b) => b.bookingStatus === "completed").length;
-    const totalRevenue = payments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+    const grossVolume = payments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+    const totalRevenue = payments.reduce((sum, p) => {
+      const storedFee = Number(p.platformFee || 0);
+      return sum + (storedFee > 0 ? storedFee : Number(p.amount || 0) * PLATFORM_FEE_RATE);
+    }, 0);
 
     return res.status(200).json({
       data: {
@@ -356,8 +387,10 @@ export async function getAdminAnalytics(
         totalBookings: bookings.length,
         pendingApprovals,
         completedRentals,
+        grossVolume: Number(grossVolume.toFixed(2)),
+        platformFeeRate: PLATFORM_FEE_RATE,
         totalRevenue: Number(totalRevenue.toFixed(2)),
-        monthlySeries: buildMonthlySeries(bookings),
+        monthlySeries: buildMonthlySeries(bookings, "admin"),
       },
     });
   } catch (err) {

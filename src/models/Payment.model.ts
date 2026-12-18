@@ -7,6 +7,8 @@ export interface IPayment extends Document {
   stripeSessionId: string;
   paymentIntentId?: string;
   amount: number;
+  platformFee: number;
+  ownerPayout: number;
   currency: string;
   status: "paid" | "failed" | "refunded";
   paidAt: Date;
@@ -27,6 +29,8 @@ const paymentSchema = new Schema<IPayment>(
     stripeSessionId: { type: String, required: true, unique: true, trim: true },
     paymentIntentId: { type: String, trim: true },
     amount: { type: Number, required: true, min: 0 },
+    platformFee: { type: Number, default: 0 },
+    ownerPayout: { type: Number, default: 0 },
     currency: { type: String, required: true, default: "usd", lowercase: true },
     status: {
       type: String,
