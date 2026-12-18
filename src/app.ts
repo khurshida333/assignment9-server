@@ -1,4 +1,3 @@
-// server/src/app.ts
 import express, { type Request, type Response, type NextFunction } from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -7,6 +6,7 @@ import equipmentRoutes from "./routes/equipment.routes.js";
 import favoritesRoutes from "./routes/favorites.routes.js";
 import bookingRoutes from "./routes/bookings.routes.js";
 import dashboardRoutes from "./routes/dashboard.routes.js";
+import roleRequestRoutes from "./routes/roleRequest.routes.js";
 
 interface HttpError extends Error {
   statusCode?: number;
@@ -61,6 +61,7 @@ app.use("/api/equipment", equipmentRoutes);
 app.use("/api/favorites", favoritesRoutes);
 app.use("/api/bookings", bookingRoutes);
 app.use("/api/dashboard", dashboardRoutes);
+app.use("/api/role-requests", roleRequestRoutes);
 
 app.use((req: Request, res: Response) => {
   res.status(404).json({
