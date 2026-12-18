@@ -181,19 +181,46 @@ export async function getOwnerAnalytics(
 ): Promise<Response | void> {
   try {
     const ids = getUserIds(req);
-    const [equipmentList, bookings] = await Promise.all([
+    const [equipmentList, bookings, payments] = await Promise.all([
       Equipment.find({ ownerId: { $in: ids } }).lean(),
       Booking.find({ ownerId: { $in: ids } }).lean(),
+      Payment.find({ ownerId: { $in: ids }, status: "paid" }).lean(),
     ]);
 
     const completedRentals = bookings.filter((b) => b.bookingStatus === "completed").length;
-    const paidBookings = bookings.filter((b) => b.paymentStatus === "paid");
-    const grossEarnings = paidBookings.reduce((sum, b) => sum + Number(b.totalAmount || 0), 0);
     const ownerShareRate = 1 - PLATFORM_FEE_RATE;
-    const totalEarnings = paidBookings.reduce((sum, b) => {
-      const storedPayout = Number(b.ownerPayout || 0);
-      return sum + (storedPayout > 0 ? storedPayout : Number(b.totalAmount || 0) * ownerShareRate);
-    }, 0);
+
+    // Prefer actual paid Payment records; fall back to paid Bookings if none exist yet
+    const paidBookings = bookings.filter((b) => b.paymentStatus === "paid");
+    const grossEarnings =
+      payments.length > 0
+        ? payments.reduce((sum, p) => sum + Number(p.amount || 0), 0)
+        : paidBookings.reduce((sum, b) => sum + Number(b.totalAmount || 0), 0);
+
+    const totalEarnings =
+      payments.length > 0
+        ? payments.reduce((sum, p) => {
+            const storedPayout = Number(p.ownerPayout || 0);
+            return sum + (storedPayout > 0 ? storedPayout : Number(p.amount || 0) * ownerShareRate);
+          }, 0)
+        : paidBookings.reduce((sum, b) => {
+            const storedPayout = Number(b.ownerPayout || 0);
+            return sum + (storedPayout > 0 ? storedPayout : Number(b.totalAmount || 0) * ownerShareRate);
+          }, 0);
+
+    const paymentByBookingId = new Map(
+      payments.map((p) => [String(p.bookingId), p])
+    );
+
+    const seriesSource = bookings.map((b) => {
+      const payment = paymentByBookingId.get(String(b._id));
+      return {
+        createdAt: payment?.paidAt ?? b.createdAt,
+        totalAmount: payment ? Number(payment.amount || 0) : Number(b.totalAmount || 0),
+        ownerPayout: payment ? Number(payment.ownerPayout || 0) : Number(b.ownerPayout || 0),
+        paymentStatus: payment ? "paid" : b.paymentStatus,
+      };
+    });
 
     return res.status(200).json({
       data: {
@@ -204,7 +231,7 @@ export async function getOwnerAnalytics(
         grossVolume: Number(grossEarnings.toFixed(2)),
         platformFeeRate: PLATFORM_FEE_RATE,
         totalEarnings: Number(totalEarnings.toFixed(2)),
-        monthlySeries: buildMonthlySeries(bookings, "owner"),
+        monthlySeries: buildMonthlySeries(seriesSource, "owner"),
       },
     });
   } catch (err) {
